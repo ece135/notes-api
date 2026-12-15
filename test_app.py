@@ -10,10 +10,10 @@ def test_health():
 
 def test_add_and_list_note():
     client = app.test_client()
-    created = client.post("/notes", json={"text": "test notu"})
+    created = client.post("/notes", json={"text": "test note"})
     assert created.status_code == 201
     listed = client.get("/notes")
-    assert any(n["text"] == "test notu" for n in listed.get_json())
+    assert any(n["text"] == "test note" for n in listed.get_json())
 
 
 def test_empty_note_rejected():
