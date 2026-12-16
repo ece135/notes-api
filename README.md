@@ -1,1 +1,147 @@
-# notes-api
+# Notes API - Package, Deploy and Observe
+
+ESOF401 Software Deployment and Maintenance - final assignment.
+
+A small Flask notes API that is packaged with **Docker**, built/tested/packaged automatically by **GitHub Actions**, and monitored with **Prometheus** and **Grafana**.
+
+## Team and division of work
+
+| Name | Student ID | Responsibilities |
+|---|---|---|
+| Ece Buse Koçak | 20232022922 | Flask application and tests, Dockerfile and docker-compose.yml, GitHub Actions pipeline
+| İslam Oğuzhan Tuğay | 20232022924 | Prometheus and Grafana configuration, first draft of this README |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    dev["Developer"] -->|git push| repo["GitHub repository"]
+    repo --> ci["GitHub Actions: build, test, package"]
+    ci -->|Docker image| ghcr["GitHub Container Registry"]
+
+    subgraph compose["docker compose"]
+        api["notes-api :5000"]
+        prom["Prometheus :9090"]
+        graf["Grafana :3000"]
+    end
+
+    user["User / traffic"] -->|HTTP requests| api
+    prom -->|scrapes /metrics every 5s| api
+    graf -->|PromQL queries| prom
+    api -->|JSON logs to stdout| logs["docker compose logs"]
+```
+
+## Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | Health check, returns `{"status": "ok"}` |
+| GET | `/notes` | List all notes |
+| POST | `/notes` | Create a note, body: `{"text": "..."}` |
+| GET | `/slow` | Responds after 1-3 seconds (to show latency on the dashboard) |
+| GET | `/error` | Always returns HTTP 500 (to show errors on the dashboard) |
+| GET | `/metrics` | Prometheus metrics |
+
+Notes are kept in memory, so they are lost when the container restarts.
+
+## Logging
+
+The application writes structured JSON logs to stdout with the levels INFO, WARNING and ERROR. Every line contains the time, level, message and the `student` field (taken from the `STUDENT_INFO` environment variable).
+
+```json
+{"time": "2026-12-15 21:12:40,295", "level": "ERROR", "message": "simulated server error", "student": "..."}
+```
+
+## Run everything with Docker
+
+Requirements: Docker Desktop (or Docker Engine with the Compose plugin).
+
+```
+git clone https://github.com/ece135/notes-api.git
+cd notes-api
+docker compose up --build
+```
+
+| Service | URL | Notes |
+|---|---|---|
+| Notes API | http://localhost:5000/health | |
+| Prometheus | http://localhost:9090/targets | `notes-api` should be UP |
+| Grafana | http://localhost:3000 | user `admin`, password `admin` by default |
+
+The Grafana dashboard "Notes API" is loaded automatically. To use another Grafana password, set the `GRAFANA_PASSWORD` environment variable before starting. To change the name shown in logs, edit `STUDENT_INFO` in `docker-compose.yml`.
+
+In GitHub Codespaces, open the forwarded ports from the Ports tab instead of using localhost.
+
+Stop everything with `docker compose down`.
+
+## Generate traffic
+
+PowerShell:
+
+```
+1..20 | ForEach-Object { Invoke-RestMethod http://localhost:5000/health | Out-Null }
+Invoke-RestMethod -Method Post -Uri http://localhost:5000/notes -ContentType "application/json" -Body '{"text":"hello"}'
+Invoke-RestMethod -Method Post -Uri http://localhost:5000/notes -ContentType "application/json" -Body '{"text":""}'
+1..5 | ForEach-Object { try { Invoke-RestMethod http://localhost:5000/error } catch {} }
+1..3 | ForEach-Object { Invoke-RestMethod http://localhost:5000/slow | Out-Null }
+```
+
+Linux / macOS:
+
+```
+for i in $(seq 20); do curl -s http://localhost:5000/health > /dev/null; done
+curl -s -X POST http://localhost:5000/notes -H "Content-Type: application/json" -d '{"text":"hello"}'
+for i in $(seq 5); do curl -s http://localhost:5000/error > /dev/null; done
+for i in $(seq 3); do curl -s http://localhost:5000/slow > /dev/null; done
+```
+
+After a few seconds the Grafana dashboard shows the request rate per endpoint, the p95 response time and the server errors. Application logs:
+
+```
+docker compose logs notes-api
+```
+
+## Run the tests locally
+
+```
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m pytest
+```
+
+On Linux / macOS activate the environment with `source .venv/bin/activate`.
+
+## CI/CD pipeline
+
+`.github/workflows/ci.yml` runs on every push and pull request to `main`:
+
+1. **build** - installs the dependencies and checks that `app.py` compiles.
+2. **test** - runs the pytest tests.
+3. **package** - builds the Docker image and, on pushes, publishes it to GitHub Container Registry:
+
+```
+docker pull ghcr.io/ece135/notes-api:latest
+```
+
+Each stage runs only if the previous one succeeded.
+
+## Project structure
+
+```
+app.py                              Flask application (endpoints, JSON logs, metrics)
+test_app.py                         pytest tests
+requirements.txt                    Python dependencies
+Dockerfile                          Image definition (gunicorn)
+docker-compose.yml                  notes-api + Prometheus + Grafana
+prometheus.yml                      Prometheus scrape configuration
+grafana/provisioning/               Grafana data source and dashboard provider
+grafana/dashboards/notes-api.json   Dashboard definition
+.github/workflows/ci.yml            GitHub Actions pipeline
+```
+
+No passwords or tokens are stored in the repository.
+
+## Verified on a clean environment
+
+The steps in "Run everything with Docker" were tested from a fresh clone in a GitHub Codespace (Linux): `docker compose up --build` started all three services, `/health` returned `{"status":"ok"}`, the `notes-api` target was UP in Prometheus, and the Notes API dashboard was loaded automatically in Grafana.
