@@ -9,7 +9,7 @@ A small Flask notes API that is packaged with **Docker**, built/tested/packaged 
 | Name | Student ID | Responsibilities |
 |---|---|---|
 | Ece Buse Koçak | 20232022922 | Flask application and tests, Dockerfile and docker-compose.yml, GitHub Actions pipeline
-| İslam Oğuzhan Tuğay | 20232022924 | Prometheus and Grafana configuration, first draft of this README |
+| İslam Oğuzhan Tuğay | 20232022924 | Prometheus and Grafana configuration, first draft of this README, alert-rule |
 
 ## Architecture
 
