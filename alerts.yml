@@ -1,0 +1,11 @@
+groups:
+  - name: notes-api-alerts
+    rules:
+      - alert: HighServerErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[1m])) > 0.05
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Notes API is returning server errors"
+          description: "The 5xx rate has been above 0.05 requests per second for more than 30 seconds"
