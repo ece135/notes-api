@@ -2,7 +2,7 @@
 
 ESOF401 Software Deployment and Maintenance - final assignment.
 
-A small Flask notes API that is packaged with **Docker**, built/tested/packaged automatically by **GitHub Actions**, and monitored with **Prometheus** and **Grafana**.
+A small Flask notes API that is packaged with **Docker**, built/tested/packaged automatically by **GitHub Actions**, and monitored with **Prometheus** and **Grafana**, with centralized log collection using Grafana Loki and Grafana Alloy.
 
 ## Team and division of work
 
@@ -13,23 +13,18 @@ A small Flask notes API that is packaged with **Docker**, built/tested/packaged 
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    dev["Developer"] -->|git push| repo["GitHub repository"]
-    repo --> ci["GitHub Actions: build, test, package"]
-    ci -->|Docker image| ghcr["GitHub Container Registry"]
+The project consists of five Docker Compose services. The Notes API exposes REST endpoints and application metrics. Prometheus collects metrics, while Grafana provides dashboards and log visualization. Grafana Alloy collects Docker container logs and forwards them to Loki.
 
-    subgraph compose["docker compose"]
-        api["notes-api :5000"]
-        prom["Prometheus :9090"]
-        graf["Grafana :3000"]
-    end
+flowchart TD
+    U[User] --> API[Flask Notes API]
 
-    user["User / traffic"] -->|HTTP requests| api
-    prom -->|scrapes /metrics every 5s| api
-    graf -->|PromQL queries| prom
-    api -->|JSON logs to stdout| logs["docker compose logs"]
-```
+    API -->|Metrics /metrics| P[Prometheus]
+    P --> G[Grafana]
+
+    API -->|Application logs to stdout| D[Docker]
+    D --> A[Grafana Alloy]
+    A -->|Forwards logs| L[Loki]
+    L --> G
 
 ## Endpoints
 
@@ -46,7 +41,7 @@ Notes are kept in memory, so they are lost when the container restarts.
 
 ## Logging
 
-The application writes structured JSON logs to stdout with the levels INFO, WARNING and ERROR. Every line contains the time, level, message and the `student` field (taken from the `STUDENT_INFO` environment variable).
+The application writes structured JSON logs to stdout with the levels INFO, WARNING and ERROR. Every line contains the time, level, message and the `student` field (taken from the `STUDENT_INFO` environment variable). Grafana Alloy collects Docker container logs and forwards them to Loki. Grafana uses Loki as a data source to query and visualize application logs.
 
 ```json
 {"time": "2026-12-15 21:12:40,295", "level": "ERROR", "message": "simulated server error", "student": "..."}
@@ -67,6 +62,8 @@ docker compose up --build
 | Notes API | http://localhost:5000/health | |
 | Prometheus | http://localhost:9090/targets | `notes-api` should be UP |
 | Grafana | http://localhost:3000 | user `admin`, password `admin` by default |
+| Loki | http://localhost:3100/ready | Log Storage |
+| Alloy | http://localhost:12345 | Log collection and forwarding
 
 The Grafana dashboard "Notes API" is loaded automatically. To use another Grafana password, set the `GRAFANA_PASSWORD` environment variable before starting. To change the name shown in logs, edit `STUDENT_INFO` in `docker-compose.yml`.
 
@@ -133,15 +130,18 @@ app.py                              Flask application (endpoints, JSON logs, met
 test_app.py                         pytest tests
 requirements.txt                    Python dependencies
 Dockerfile                          Image definition (gunicorn)
-docker-compose.yml                  notes-api + Prometheus + Grafana
+docker-compose.yml                  notes-api + Prometheus + Grafana + Loki + Alloy
 prometheus.yml                      Prometheus scrape configuration
 grafana/provisioning/               Grafana data source and dashboard provider
 grafana/dashboards/notes-api.json   Dashboard definition
 .github/workflows/ci.yml            GitHub Actions pipeline
+config.alloy                        Grafana Alloy configuration
+loki-data                           Loki data volume (Docker-managed)
+grafana/provisioning/datasources/loki.yml Loki data source configuration
 ```
 
 No passwords or tokens are stored in the repository.
 
 ## Verified on a clean environment
 
-The steps in "Run everything with Docker" were tested from a fresh clone in a GitHub Codespace (Linux): `docker compose up --build` started all three services, `/health` returned `{"status":"ok"}`, the `notes-api` target was UP in Prometheus, and the Notes API dashboard was loaded automatically in Grafana.
+The project was tested from a fresh Git clone using Docker Desktop. Running docker compose up --build successfully started all five services: Notes API, Prometheus, Grafana, Loki and Alloy. The API health check returned {"status":"ok"}, Prometheus detected the Notes API target as UP, the Grafana dashboard loaded successfully, and application logs were collected by Alloy and made available in Loki.
