@@ -15,6 +15,7 @@ A small Flask notes API that is packaged with **Docker**, built/tested/packaged 
 
 The project consists of five Docker Compose services. The Notes API exposes REST endpoints and application metrics. Prometheus collects metrics, while Grafana provides dashboards and log visualization. Grafana Alloy collects Docker container logs and forwards them to Loki.
 
+```mermaid
 flowchart TD
     U[User] --> API[Flask Notes API]
 
@@ -25,6 +26,7 @@ flowchart TD
     D --> A[Grafana Alloy]
     A -->|Forwards logs| L[Loki]
     L --> G
+```
 
 ## Endpoints
 
