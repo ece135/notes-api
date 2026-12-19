@@ -43,10 +43,28 @@ Notes are kept in memory, so they are lost when the container restarts.
 
 ## Logging
 
-The application writes structured JSON logs to stdout with the levels INFO, WARNING and ERROR. Every line contains the time, level, message and the `student` field (taken from the `STUDENT_INFO` environment variable). Grafana Alloy collects Docker container logs and forwards them to Loki. Grafana uses Loki as a data source to query and visualize application logs.
+The application writes structured JSON logs to stdout with the levels INFO, WARNING and ERROR. Every line contains the time, level, message and the `student` field (taken from the `STUDENT_INFO` environment variable).
+
+Grafana Alloy collects Docker container logs and forwards them to Loki. Grafana uses Loki as a data source to query and visualize application logs.
+
+Example log:
 
 ```json
 {"time": "2026-12-15 21:12:40,295", "level": "ERROR", "message": "simulated server error", "student": "..."}
+```
+
+To view application logs, open Grafana → Explore → Loki and run the following queries.
+
+**View all Notes API logs:**
+
+```logql
+{container="/notes-api"}
+```
+
+**Filter error logs:**
+
+```logql
+{container="/notes-api"} | json | level="ERROR"
 ```
 
 ## Run everything with Docker
@@ -65,7 +83,7 @@ docker compose up --build
 | Prometheus | http://localhost:9090/targets | `notes-api` should be UP |
 | Grafana | http://localhost:3000 | user `admin`, password `admin` by default |
 | Loki | http://localhost:3100/ready | Log Storage |
-| Alloy | http://localhost:12345 | Log collection and forwarding
+| Alloy | http://localhost:12345 | Alloy HTTP interface |
 
 The Grafana dashboard "Notes API" is loaded automatically. To use another Grafana password, set the `GRAFANA_PASSWORD` environment variable before starting. To change the name shown in logs, edit `STUDENT_INFO` in `docker-compose.yml`.
 
@@ -134,12 +152,10 @@ requirements.txt                    Python dependencies
 Dockerfile                          Image definition (gunicorn)
 docker-compose.yml                  notes-api + Prometheus + Grafana + Loki + Alloy
 prometheus.yml                      Prometheus scrape configuration
-grafana/provisioning/               Grafana data source and dashboard provider
+grafana/provisioning/datasources/   Grafana data source configuration
 grafana/dashboards/notes-api.json   Dashboard definition
 .github/workflows/ci.yml            GitHub Actions pipeline
 config.alloy                        Grafana Alloy configuration
-loki-data                           Loki data volume (Docker-managed)
-grafana/provisioning/datasources/loki.yml Loki data source configuration
 ```
 
 No passwords or tokens are stored in the repository.
