@@ -13,18 +13,30 @@ A small Flask notes API that is packaged with **Docker**, built/tested/packaged 
 
 ## Architecture
 
-The project consists of five Docker Compose services. The Notes API exposes REST endpoints and application metrics. Prometheus collects metrics, while Grafana provides dashboards and log visualization. Grafana Alloy collects Docker container logs and forwards them to Loki.
+The project consists of five Docker Compose services. The Notes API exposes REST endpoints and application metrics. Prometheus collects the metrics and evaluates the alert rule, while Grafana provides dashboards and log visualization. Grafana Alloy collects Docker container logs and forwards them to Loki. GitHub Actions builds, tests and packages the application on every push.
 
 ```mermaid
 flowchart TD
-    U[User] --> API[Flask Notes API]
+    DEV[Developer] -->|git push| GH[GitHub repository]
+    GH --> CI[GitHub Actions: build, test, package]
+    CI -->|Docker image| GHCR[GitHub Container Registry]
 
-    API -->|Metrics /metrics| P[Prometheus]
-    P --> G[Grafana]
+    subgraph compose[Docker Compose]
+        API[Flask Notes API]
+        P[Prometheus]
+        G[Grafana]
+        D[Docker]
+        A[Grafana Alloy]
+        L[Loki]
+    end
 
-    API -->|Application logs to stdout| D[Docker]
-    D --> A[Grafana Alloy]
-    A -->|Forwards logs| L[Loki]
+    U[User] --> API
+    P -->|scrapes /metrics every 5s| API
+    P -->|evaluates alert rule| AL[Alerts page]
+    P --> G
+    API -->|JSON logs to stdout| D
+    D --> A
+    A -->|forwards logs| L
     L --> G
 ```
 
@@ -67,6 +79,22 @@ To view application logs, open Grafana → Explore → Loki and run the followin
 {container="/notes-api"} | json | level="ERROR"
 ```
 
+## Alerting
+
+Prometheus loads the alert rules from alerts.yml (referenced by rule_files in prometheus.yml) and evaluates them every 5 seconds.
+
+The rule HighServerErrorRate fires when the rate of HTTP 5xx responses stays above 0.05 requests per second for 30 seconds. Open Prometheus → Alerts (http://localhost:9090/alerts) to see its state: Inactive, Pending or Firing.
+
+To trigger it, call the /error endpoint once per second for about 40 seconds.
+
+PowerShell:
+
+1..40 | ForEach-Object { try { Invoke-RestMethod http://localhost:5000/error } catch {}; Start-Sleep -Seconds 1 }
+
+Linux / macOS:
+
+for i in $(seq 40); do curl -s http://localhost:5000/error > /dev/null; sleep 1; done
+
 ## Run everything with Docker
 
 Requirements: Docker Desktop (or Docker Engine with the Compose plugin).
@@ -81,11 +109,12 @@ docker compose up --build
 |---|---|---|
 | Notes API | http://localhost:5000/health | |
 | Prometheus | http://localhost:9090/targets | `notes-api` should be UP |
+| Prometheus alerts | http://localhost:9090/alerts | Alert rule HighServerErrorRate
 | Grafana | http://localhost:3000 | user `admin`, password `admin` by default |
 | Loki | http://localhost:3100/ready | Log Storage |
 | Alloy | http://localhost:12345 | Alloy HTTP interface |
 
-The Grafana dashboard "Notes API" is loaded automatically. To use another Grafana password, set the `GRAFANA_PASSWORD` environment variable before starting. To change the name shown in logs, edit `STUDENT_INFO` in `docker-compose.yml`.
+The Grafana dashboard "Notes API" and the Prometheus and Loki data sources are loaded automatically. To use another Grafana password, set the `GRAFANA_PASSWORD` environment variable before starting. To change the name shown in logs, edit `STUDENT_INFO` in `docker-compose.yml`.
 
 In GitHub Codespaces, open the forwarded ports from the Ports tab instead of using localhost.
 
@@ -151,6 +180,7 @@ test_app.py                         pytest tests
 requirements.txt                    Python dependencies
 Dockerfile                          Image definition (gunicorn)
 docker-compose.yml                  notes-api + Prometheus + Grafana + Loki + Alloy
+alerts.yml                          Prometheus alert rule
 prometheus.yml                      Prometheus scrape configuration
 grafana/provisioning/datasources/   Grafana data source configuration
 grafana/dashboards/notes-api.json   Dashboard definition
